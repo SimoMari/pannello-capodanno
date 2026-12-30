@@ -9,7 +9,7 @@ const CHUNK = 180, SEGMENT = 4096;
 const EVENING = "Giro della serata", AFTER = "Giro degli auguri";
 const NEW_YEAR = new Date(2027, 0, 1).getTime();
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-const gifs = Object.fromEntries(DATA.items.map((i) => [i.name, bytes(i.gif)]));
+const gifs = Object.fromEntries([...DATA.items, ...DATA.hidden].map((i) => [i.name, bytes(i.gif)]));
 const counts = Object.fromEntries(Object.entries(DATA.counts).map(([n, g]) => [n, bytes(g)]));
 
 function say(text, bad = false) { $("status").textContent = text; $("status").classList.toggle("bad", bad); log(text); }
