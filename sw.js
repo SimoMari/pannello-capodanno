@@ -1,5 +1,5 @@
 // Dopo la prima apertura la pagina funziona anche senza Internet.
-const CACHE = "pannello-4", FILES = ["./", "index.html", "animazioni.js?v=4", "app.js?v=4"];
+const CACHE = "pannello-5", FILES = ["./", "index.html", "animazioni.js?v=5", "app.js?v=5"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
