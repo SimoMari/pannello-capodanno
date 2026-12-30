@@ -5,8 +5,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const uuid = (n) => `0000${n}-0000-1000-8000-00805f9b34fb`;
 const SERVICES = [uuid("00fa"), uuid("fa00")];
 const CHUNK = 180, SEGMENT = 4096;
-const EVENING = ["Discoteca", "Coriandoli", "Musica", "Cin cin", "Città in festa", "Trenino", "Spumante", "Auguri!"];
-const AFTER = ["Buon 2027", "Fuochi d'artificio", "Happy New Year", "Pioggia d'oro", "Cin cin", "Auguri!", "Dal 2026 al 2027", "Discoteca", "Spumante"];
+// Ogni giro è una sola animazione lunga: il pannello la ripete da solo, anche se il telefono si allontana.
+const EVENING = "Giro della serata", AFTER = "Giro degli auguri";
 const NEW_YEAR = new Date(2027, 0, 1).getTime();
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const gifs = Object.fromEntries(DATA.items.map((i) => [i.name, bytes(i.gif)]));
@@ -100,6 +100,7 @@ const upload = (gif, at = 0, run = null) => serial(async () => {
       await put(messages[i]);
       const r = await reply((d) => d.length === 5 && d[2] === 3 && d[3] === 0 && (!last || d[4] === 3), 8000);
       if (!r) throw new Error("Il pannello non ha confermato l'invio.");
+      if (!at && messages.length > 10) $("status").textContent = `Invio… ${Math.round((i + 1) / messages.length * 100)}%`;
     }
   } catch (e) { drop(); throw e; }
   if (!at) rate = Math.max(2000, gif.length / ((Date.now() - start) / 1000));
@@ -111,13 +112,11 @@ let party = null; // { stop, midnight, trial }
 const check = (run) => { if (run?.stop) throw new Stopped(); };
 async function until(t, run) { while (Date.now() < t) { check(run); await sleep(Math.min(200, Math.max(1, t - Date.now()))); } check(run); }
 
-async function rotate(names, end, run) {
-  for (let i = 0; Date.now() < end;) {
-    try {
-      await upload(gifs[names[i % names.length]], 0, run);
-      showing(names[i % names.length]); i++;
-      await until(Math.min(end, Date.now() + settings.min * 60000), run);
-    } catch (e) {
+/** Invia un'animazione, insistendo finché arriva o finché non scade il tempo. */
+async function deliver(name, end, run) {
+  while (Date.now() < end) {
+    try { await upload(gifs[name], 0, run); showing(name); return; }
+    catch (e) {
       if (e instanceof Stopped) throw e;
       say(e.message + " Riprovo tra poco.", true);
       await until(Math.min(end, Date.now() + 8000), run);
@@ -155,13 +154,16 @@ async function startParty(midnight = NEW_YEAR, trial = false) {
     if (!device) await choose();
     await link();
     if (trial) run.midnight = Date.now() + 35000;
-    else await rotate(EVENING, midnight - 60000, run);
+    else { await deliver(EVENING, midnight - 60000, run); await until(midnight - 60000, run); }
     if (Date.now() < run.midnight) {
       const ok = await countDown(run);
       await until(run.midnight + (ok ? (trial ? 8000 : 15000) : 0), run);
     }
     if (trial) { await upload(gifs["Buon 2027"], 0, run); showing("Buon 2027"); say("Prova finita. Lo zero era puntuale? Se no, regola l'anticipo."); }
-    else await rotate(AFTER, Infinity, run);
+    else {
+      await deliver("Buon 2027", Infinity, run); // leggera: arriva prima che il conto ricominci da 10
+      await deliver(AFTER, Infinity, run); say("Buon 2027! Il pannello continua da solo con gli auguri.");
+    }
   } catch (e) {
     if (e instanceof Stopped) say("Serata automatica fermata."); else say(e.message, true);
   }
@@ -174,7 +176,7 @@ async function keepAwake() { try { if (party && document.visibilityState === "vi
 document.addEventListener("visibilitychange", keepAwake);
 
 // ---------- Pagina
-const settings = { min: 3, lead: 2, bright: 60, ...JSON.parse(localStorage.getItem("pannello") || "{}") };
+const settings = { lead: 2, bright: 60, ...JSON.parse(localStorage.getItem("pannello") || "{}") };
 function showing(name) {
   say("Sul pannello: " + name);
   for (const b of $("grid").children) b.classList.toggle("on", b.dataset.name === name);
@@ -183,7 +185,6 @@ function refresh() {
   $("connect").textContent = online() ? "Scollega" : "Collega";
   $("connect").disabled = !!party;
   $("party").hidden = $("trial").hidden = !!party; $("stop").hidden = $("left").hidden = !party;
-  $("minText").textContent = settings.min === 1 ? "minuto" : settings.min + " minuti";
   $("leadText").textContent = settings.lead.toLocaleString("it", { minimumFractionDigits: 1 }) + " s";
   $("brightText").textContent = settings.bright + "%";
 }
@@ -211,7 +212,7 @@ $("trial").onclick = () => startParty(Date.now() + 35000, true);
 $("stop").onclick = () => { if (party) party.stop = true; };
 $("off").onclick = act(async () => say(await command(Uint8Array.of(5, 0, 7, 1, 0)) ? "Spento." : "Nessuna conferma dal pannello."));
 $("on").onclick = act(async () => say(await command(Uint8Array.of(5, 0, 7, 1, 1)) ? "Acceso." : "Nessuna conferma dal pannello."));
-for (const k of ["min", "lead", "bright"]) {
+for (const k of ["lead", "bright"]) {
   $(k).value = settings[k];
   $(k).oninput = () => { settings[k] = +$(k).value; localStorage.setItem("pannello", JSON.stringify(settings)); refresh(); };
 }
